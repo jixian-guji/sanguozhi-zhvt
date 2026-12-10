@@ -1,0 +1,191 @@
+\documentclass{zhvt-classic}
+
+% 使用本地源流明体（GenRyuMin2 TW）按文件路径加载，不依赖系统字体名
+% 版框（内框／界栏／书口侧栏／鱼尾）改用与版心印章同一印泥棕色：
+%   印章图片 yshs.png 实色 = RGB(135,68,52) = HTML 874434
+\usepackage{xcolor}
+\usepackage{tikz}
+% xcolor 与 l3color 是两套色彩注册表，需各注册同名 sealbrown：
+%   xcolor 版 → 供 TikZ/pgf 的 fill= 读取；
+%   L3 版     → 供 cls 版框 \color_stroke:n 读取。
+\definecolor{sealbrown}{HTML}{874434}
+\ExplSyntaxOn
+\color_set:nnn { sealbrown } { HTML } { 874434 }
+\ExplSyntaxOff
+
+\zhvtset{
+  grid color       = sealbrown,
+  main font        = GenRyuMin2TW-SB,
+  main font path   = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+jiazhu font      = GenRyuMin2TW-M,
+  jiazhu font path = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+  % 页码框容纳 4 字：正常页「九十七」+前置空 1 格=4 行恰好；
+  % 100+ 页「一百零一」共 5 行超出，末字「一/二/三」被框裁掉（2026-10-04 实测），故放宽到 5
+  shukou page number chars = 5,
+  % 书口书名框高从默认 6 字减到 4 字，把省出的 2 字高拨给 chapter 框，
+  % 使 6 字书名+卷名放进 9 字高的 chapter 框后不再压线（2026-10-05）
+  shukou title chars = 4,
+}
+
+\title{三国志}[妃嫔传]
+\author{晋·陈寿}
+\maker{闲叟漫记·重製}
+
+% ★ 修正书口卷名位置：chapter 框起始位置改回 cls 默认值，避免全局影响。
+%   只在每个卷首页通过 \juan 命令里的空命令微调该页位置（安全，不会跨页污染）。
+\ExplSyntaxOn
+\AtBeginDocument{
+  \dim_set:Nn \l__zhvt_shukou_chapter_title_start_dim
+    { \l__zhvt_shukou_title_height_dim + \l__zhvt_font_size_dim * 2 }
+  \dim_set:Nn \l__zhvt_shukou_page_number_start_dim
+    { \l__zhvt_shukou_chapter_title_start_dim + \l__zhvt_shukou_chapter_title_height_dim }
+}
+\ExplSyntaxOff
+
+% ★ 述赞样式：题头“索隐述赞”四字用黑体（simhei，与正文宋体/仿宋区分）+ 圆角棕框反白；
+%   正文韵文按最初要求用仿宋（simfang），整体缩小字号（21pt）以便每四句单独成列、居列中。
+%   ⚠ 竖排关键：自定义字体家族必须带 RawFeature={vertical:+vert}（仅 +vert）。
+%      simhei 若加 +vhal 会整体加载失败回退成仿宋；simfang 同理只用 +vert。
+\newCJKfontfamily{\shuzanfont}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simhei.ttf}
+\newCJKfontfamily{\shuzanbody}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simfang.ttf}
+% 圆角方框题头（2026-11-08 三次修正 · 定稿：字不得越框、不得有重影、墨迹真居中）：
+%   ★ 弃用「隐形棕字节点 + 偏移 fill + 白字」三步法：text=sealbrown 的棕字层并非真隐形，
+%     露出框外的部分会在白底上显出淡影，视觉上就是「反白字超出底纹」。
+%   ★ 改用「定尺寸框 + 单层白字」：框 132pt × 38pt（绝对坐标），圆角 4pt。
+%   ★★ 最大陷阱：pymupdf 的 span bbox 是 **advance 字身盒**，而 simhei 竖排替换字形
+%      (vert) 的**实际墨迹相对字身盒整体左偏约 18pt**。只看 bbox 会误判「字在框内」，
+%      实际笔画已被框左边切断。验收必须做像素级墨迹测量（渲染后统计框内白像素）。
+%   ★ 校准结论（像素实测）：白字节点置于 TikZ (0pt, 8.2pt) —— x 方向**不需补偿**
+%      （墨迹水平本就居中，早先的 -19.6/-9.6 是拿字身盒当墨迹造成的过补偿）；
+%      y 方向 +8.2pt 抵消竖排墨迹垂直偏移。实测墨迹心与框心 dx=0.0 dy=0.0，
+%      四边留白 L/R≈21pt、T/B≈8.5pt，且 21pt > 圆角 4pt，绝不切字越框。
+%   页面 /Rotate 90 后，横长框自然成为竖条、四字竖排一列。
+\newcommand{\shuzanhead}[1]{%
+  \begin{tikzpicture}[baseline={(0,2)}]
+    \fill[sealbrown, rounded corners=6pt]
+      (-76pt,-15pt) rectangle (76pt,15pt);
+    \node[text=white, inner sep=0pt, anchor=center] at (0pt,8.2pt)
+      {\shuzanfont\fontsize{23}{23}\selectfont #1};
+  \end{tikzpicture}%
+}
+
+% 缺字符号 □ 声明为 CJK
+\xeCJKDeclareCharClass{CJK}{"25A1}
+\begin{document}
+
+% ★★ 版心（书口）排布覆写：把书名放到鱼尾之下（2026-10-04）
+%
+%   cls 默认版心自上而下：书名（title 静态框，在鱼尾之上）→ 鱼尾 → 篇名（chapter 动态框）→ 页码
+%   本模板改为：          鱼尾（位置不动）→ 书名 → 篇名 → 页码分割线 → 页码
+%
+%   手法：把 cls 放在 title 静态框里的书名，改放进 chapter 动态框（鱼尾之下）；
+%         title 静态框留空。书名取 \l__zhvt_title_str，即 \title{...} 的第一参数，
+%         所以换书时只改 \title，不必在此重复写书名。
+%
+%   ⚠ 三条必须遵守的写法（2026-10-04 实测）：
+%     ① 汉字必须用 \hbox{...} 包住。flowfram 会把框内容装进一个宽 14.4mm（= 一个 line_sep
+%        = 书口栏宽）的纵向 minipage 并按该宽度折行，而整页靠 PDF /Rotate 90 显示、
+%        框内文字本身不变向 —— 不包 \hbox 时「围炉夜话」4 字会被逐字折成 4 行，
+%        在版面上就成了横排 4 字并横向溢出版框。
+%     ② 竖排下**一个 \hbox 就是一整列**。书名与篇名要同处一列，必须放进同一个 \hbox；
+%        分成两个 \hbox 时，后一个会被当成新的一列、甩到隔壁栏去
+%        （实测「序」跑到书口栏外侧 14.4mm 的正文列上）。中间的 \quad 在框内是横向空白，
+%        显示出来正好是书名与篇名之间的纵向间隔。
+%     ③ ★ 内容盒要写成 **与框等宽的定宽盒** `\hbox to \l__zhvt_shukou_chapter_title_height_dim{…\hfil}`。
+%        实测：chapter 框是把内容盒沿纵向**居中**摆放的，内容宽度一变，书名就跟着漂：
+%        自然宽度的 \hbox（书名 38.4mm）落在 x=157.2mm，加篇名后（57.6mm）落在 x=152.4mm，
+%        目录页（无篇名）与正文页的书名就差半格。做成等宽盒后，无论有没有篇名，
+%        内容固定从框顶起排，实测两页均落在 x=142.8mm，不再漂。
+\ExplSyntaxOn
+% 把书口 chapter 框（书名+篇名）起始位置下移 1 字高，避免 4 字卷名顶到鱼尾
+% ⚠ cls 的 \__zhvt_calculate_dimensions: 在 \AtBeginDocument 里执行，会重算该 dim；
+%   必须把覆写挂到 begin document 之后，否则会被二次覆盖（2026-10-05 实测）。
+% (旧方案已移到导言区，直接修改 chapter 框起始位置)
+% 卷标题命令 #1=书口篇名(鱼尾) #2=正文卷名（含卷序，卷名内空格用 ~）
+%
+% ★★ 目录页两项修订（2026-10-05，愚大人指出）★★
+%   ① 页码起点统一对齐：
+%      原状 —— 目录项写成 \par\hspace{4em}卷名\hspace{4em}页码，页码起点 = 卷名实宽 + 4em。
+%      卷名实宽随字数变：「卷一~梁惠王上」6 字 +~、「卷七~离娄上」5 字 +~，
+%      差 1 个字位 → 卷七~卷十 4 条的页码整体比其余 10 条高 27.21pt（一个字），看着上下不齐。
+%      改法 —— 卷名补全角空格（宽 = 1 字 = 27.215pt）补足到 **7 字符位**再写进目录，
+%      14 条页码起点遂全部落在同一条竖线上（起点对齐；末字随页码字数自然参差）。
+%      ⚠ 只对目录里的副本 \l_tmpc_tl 补，正文卷名仍用 \l_tmpa_tl 原样 —— 正文像素不受影响。
+%   ② 卷名整体上移半字位：前导 \hspace 由 4em 改 3.5em。
+%      实测原状目录块在版框内偏下（天头留白 139.6pt / 地脚留白 110.7pt），
+%      上移 0.5em = 13.6pt 后上下基本均分，视觉居中。
+\NewDocumentCommand { \juan } { mm } {
+	\clearpage
+	\tl_set:Nn \l__zhvt_chapter_title_tl { #1 }
+	\tl_set:Nn \l_tmpa_tl { #2 }
+	\tl_set_eq:NN \l_tmpc_tl \l_tmpa_tl
+	\int_step_inline:nn { 7 - \str_count:n { #2 } }
+	  { \tl_put_right:Nn \l_tmpc_tl { 　 } }
+	\tl_set:Nx \l_tmpb_tl { \zhnum { page } }
+	\tl_put_left:Nn \l_tmpb_tl { \hspace { 4em } }
+	\tl_put_left:Nn \l_tmpb_tl { \l_tmpc_tl }
+	\tl_put_left:Nn \l_tmpb_tl { \par \hspace { 3.5em } }
+	\addtocontents { toc } { \l_tmpb_tl }
+	\skip_horizontal:n { \l__zhvt_font_size_dim * 4 }
+	\l_tmpa_tl
+	\par
+	\thispagestyle { empty }
+}
+\cs_set_protected:Npn \__zhvt_set_shukou_content: {
+	% ★ 鱼尾上方留白（title 静态框）嵌入闲叟钤印：
+	%   整页 /Rotate 90，故此处把图用 \rotatebox{90} 转正为竖章；
+	%   尺寸卡在版心条幅内（书内约 7mm 宽 × 33.8mm 高，留余量不压鱼尾）。
+	\setstaticcontents * { title } {
+		\vbox_to_ht:nn { \l__zhvt_baseline_skip_dim } {
+			\vskip 14.2pt
+			\hbox_to_wd:nn { \l__zhvt_shukou_title_height_dim } {
+				\hfil
+				\rotatebox [ origin = c ] { 90 } { \includegraphics [ width = 7mm , height = 33.8mm ] { yshs.png } }
+				\hfil
+			}
+		}
+	}
+% ★ 版心（书口）统一改法（2026-11-16 愚大人定）：18pt＋框内居中＋书口文字同版框色
+%   ① 原 27.2pt 时 7 字长篇名（如「廉颇蔺相如列传」）末字溢出 chapter 框、压住页码；
+%      改 \fontsize{18pt}{18pt}，前后 \hfil 令字串在框内居中（不随篇名字数漂移）。
+%   ② \vbox{\vskip 8.2pt} 定量下移，抵消缩字号后栏宽方向 8.2pt 上偏（像素实测 y 中心 543.3 = 原版）。
+%      ⚠ \raisebox / \vspace* 在 flowfram 框内无效；换字号须同步换补偿：16pt→10.1、19pt→7.4。
+%   ③ chapter 与 page~number 均置 \color{sealbrown}（HTML 874434），与版框／界行同色；正文仍黑。
+%   ⚠ 页码字位、钤印、鱼尾、界行、正文一律未动；五部合订本同此口径。
+	\setdynamiccontents * { chapter }
+	{ \color{sealbrown} \vbox { \vskip 8.2pt \hbox to \l__zhvt_shukou_chapter_title_height_dim
+		{ \hfil \fontsize{18pt}{18pt}\selectfont \l__zhvt_title_str \quad \l__zhvt_chapter_title_tl \hfil } } }
+	\setdynamiccontents * { page~number } { \color{sealbrown} \vbox { \vskip 10.1pt \hbox to \l__zhvt_shukou_page_number_height_dim { \hfil \fontsize{16pt}{16pt}\selectfont \quad \zhnum { page } \hfil } } }
+}
+\__zhvt_set_shukou_content:
+\ExplSyntaxOff
+
+\maketitle
+
+% 单篇，无多卷目录，不渲染目录页
+
+\juan{妃嫔传}{卷五十~吴书五 妃嫔传第五}
+\hspace*{2em}孙破虏吴夫人。吴主权母也。本吴人。徙钱唐。早失父母。与弟景居。孙坚闻其才貌。欲娶之。吴氏亲戚嫌坚轻狡。将拒焉。坚甚以惭恨。夫人谓亲戚曰：﹁何爱一女以取祸乎？如有不遇。命也。﹂於是遂许为婚。生四男一女。\\
+\hspace*{2em}景常随坚征伐有功。拜骑都尉。袁术上景领丹杨太守。讨故太守周昕。遂据其郡。孙策与孙河。吕范依景。合众共讨泾县山贼祖郎。郎败走。会为刘繇所迫。景复北依术。术以为督军中郎将。与孙贲共讨樊能。于麋於横江。又击笮融。薛礼於秣陵。时策被创牛渚。降贼复反。景攻讨。尽禽之。从讨刘繇。繇奔豫章。策遣景。贲到寿春报术。术方与刘备争徐州。以景为广陵太守。术后僣号。策以书喻术。术不纳。便绝江津。不与通。使人告景。景即委郡东归。策复以景为丹杨太守。汉遣议郎王誧衔命南行。表景为扬武将军。领郡如故。\\
+\hspace*{2em}及权少年统业。夫人助治军国。甚有补益。建安七年。临薨。引见张昭等。属以后事。合葬高陵。\\
+\hspace*{2em}八年。景卒官。子奋授兵为将。封新亭侯。卒。子安嗣。安坐党鲁王霸死。奋弟祺嗣。封都亭侯。卒。子纂嗣。纂妻即滕胤女也。胤被诛。并遇害。\\
+\hspace*{2em}吴主权谢夫人。会稽山阴人也。父煚。汉尚书郎。徐令。权母吴。为权聘以为妃。爱幸有宠。后权纳姑孙徐氏。欲令谢下之。谢不肯。由是失志。早卒。后十馀年。弟承拜五官郎中。稍迁长沙东部都尉。武陵太守。撰后汉书百馀卷。\\
+\hspace*{2em}吴主权徐夫人。吴郡富春人也。祖父真。与权父坚相亲。坚以妹妻真。生琨。\\
+\hspace*{2em}琨少仕州郡。汉末扰乱。去吏。随坚征伐有功。拜偏将军。坚薨。随孙策讨樊能。于麋等於横江。击张英於当利口。而船少。欲驻军更求。琨母时在军中。谓琨曰：﹁恐州家多发水军来逆人。则不利矣。如何可驻邪？宜伐芦苇以为泭。佐船渡军。﹂琨具启策。策即行之。众悉俱济。遂破英。击走笮融。刘繇。事业克定。策表琨领丹杨太守。会吴景委广陵来东。复为丹杨守。琨以督军中郎将领兵。从破庐江太守李术。封广德侯。迁平虏将军。后从讨黄祖。中流矢卒。\\
+\hspace*{2em}琨生夫人。初適同郡陆尚。尚卒。权为讨虏将军在吴。聘以为妃。使母养子登。后权迁移。以夫人妒忌。废处吴。积十馀年。权为吴王及即尊号。登为太子。群臣请立夫人为后。权意在步氏。卒不许。后以疾卒。兄矫。嗣父琨侯。讨平山越。拜偏将军。先夫人卒。无子。弟祚袭封。亦以战功至芜湖督。平魏将军。\\
+\hspace*{2em}吴主权步夫人。临淮淮阴人也。与丞相骘同族。汉末。其母携将徙庐江。庐江为孙策所破。皆东渡江。以美丽得幸於权。宠冠后庭。生二女。长曰鲁班。字大虎。前配周瑜子循。后配全琮；少曰鲁育。字小虎。前配朱据。后配刘纂。\\
+\hspace*{2em}夫人性不妒忌。多所推进。故久见爱待。权为王及帝。意欲以为后。而群臣议在徐氏。权依违者十馀年。然宫内皆称皇后。亲戚上疏称中宫。及薨。臣下缘权指。请追正名号。乃赠印绶。策命曰：﹁惟赤乌元年闰月戊子。皇帝曰：呜呼皇后。惟后佐命。共承天地。虔恭夙夜。与朕均劳。内教脩整。礼义不愆。宽容慈惠。有淑懿之德。民臣县望。远近归心。朕以世难未夷。大统未一。缘后雅志。每怀谦损。是以于时未授名号。亦必谓后降年有永。永与朕躬对扬天休。不寤奄忽。大命近止。朕恨本意不早昭显。伤后殂逝。不终天禄。愍悼之至。痛于厥心。\\
+\hspace*{2em}今使使持节丞相醴陵侯雍。奉策授号。配食先后。魂而有灵。嘉其宠荣。呜呼哀哉！﹂葬於蒋陵。\\
+\hspace*{2em}吴主权王夫人。琅邪人也。夫人以选入宫。黄武中得幸。生和。宠次步氏。步氏薨后。和立为太子。权将立夫人为后。而全公主素憎夫人。稍稍谮毁。及权寝疾。言有喜色。由是权深责怒。以忧死。\\
+\hspace*{2em}和子皓立。追尊夫人曰大懿皇后。封三弟皆列侯。\\
+\hspace*{2em}吴主权王夫人。南阳人也。以选入宫。嘉禾中得幸。生休。及和为太子。和母贵重。诸姬有宠者。皆出居外。夫人出公安。卒。因葬焉。休即位。遣使追尊曰敬怀皇后。改葬敬陵。王氏无后。封同母弟文雍为亭侯。\\
+\hspace*{2em}吴主权潘夫人。会稽句章人也。父为吏。坐法死。夫人与姊俱输织室。权见而异之。召充后宫。得幸有娠。梦有以龙头授己者。己以蔽膝受之。遂生亮。赤乌十三年。亮立为太子。请出嫁夫人之姊。权听许之。明年。立夫人为皇后。性险妒容媚。自始至卒。谮害袁夫人等甚众。权不豫。夫人使问中书令孙弘吕后专制故事。侍疾疲劳。因以羸疾。诸宫人伺其昬卧。共缢杀之。讬言中恶。后事泄。坐死者六七人。\\
+\hspace*{2em}权寻薨。合葬蒋陵。孙亮即位。以夫人姊婿谭绍为骑都尉。授兵。亮废。绍与家属送本郡庐陵。\\
+\hspace*{2em}孙亮全夫人。全尚女也。从祖母公主爱之。每进见辄与俱。及潘夫人母子有宠。全主自以与孙和母有隙。乃劝权为潘氏男亮纳夫人。亮遂为嗣。夫人立为皇后。以尚为城门校尉。封都亭侯。代滕胤为太常。卫将军。进封永平侯。录尚书事。时全氏侯有五人。并典兵马。其馀为侍郎。骑都尉。宿卫左右。自吴兴。外戚贵盛莫及。及魏大将诸葛诞以寿春来附。而全怿。全端。全祎。全仪等并因此际降魏。全熙谋泄见杀。由是诸全衰弱。会孙綝废亮为会稽王。后又黜为候官侯。夫人随之国。居候官。尚将家属徙零陵。追见杀。\\
+\hspace*{2em}孙休朱夫人。朱据女。休姊公主所生也。赤乌末。权为休纳以为妃。休为琅邪王。随居丹阳。建兴中。孙峻专政。公族皆患之。全尚妻即峻姊。故惟全主祐焉。初。孙和为太子时。全主谮害王夫人。欲废太子。立鲁王。朱主不听。由是有隙。五凤中。孙仪谋杀峻。事觉被诛。全主因言朱主与仪同谋。峻枉杀朱主。休惧。遣夫人还建业。执手泣别。既至。峻遣还休。太平中。孙亮知朱主为全主所害。问朱主死意？全主惧曰：﹁我实不知。皆据二子熊。损所白。﹂亮杀熊。损。损妻是峻妹也。孙綝益忌亮。遂废亮。立休。永安五年。立夫人为皇后。休卒。群臣尊夫人为皇太后。孙皓即位月馀。贬为景皇后。称安定宫。甘露元年七月。见逼薨。合葬定陵。\\
+\hspace*{2em}孙和何姬。丹杨句容人也。父遂。本骑士。孙权尝游幸诸营。而姬观於道中。权望见异之。命宦者召入。以赐子和。生男。权喜。名之曰彭祖。即皓也。太子和既废。后为南阳王。居长沙。孙亮即位。孙峻辅政。峻素媚事全主。全主与和母有隙。遂劝峻徙和居新都。遣使赐死。嫡妃张氏亦自杀。何姬曰：﹁若皆从死。谁当养孤？﹂遂拊育皓。及其三弟。皓即位。尊和为昭献皇帝。何姬为昭献皇后。称升平宫。月馀。进为皇太后。封弟洪永平侯。蒋溧阳侯。植宣城侯。洪卒。子邈嗣。为武陵监军。为晋所杀。植官至大司徒。吴末昬乱。何氏骄僣。子弟横放。百姓患之。故民讹言﹁皓久死。立者何氏子﹂云。\\
+\hspace*{2em}孙皓滕夫人。故太常胤之族女也。胤夷灭。夫人父牧。以疏远徙边郡。孙休即位。大赦。得还。以牧为五官中郎。皓既封乌程侯。聘牧女为妃。皓即位。立为皇后。封牧高密侯。拜卫将军。录尚书事。后朝士以牧尊戚。颇推令谏争。而夫人宠渐衰。皓滋不悦。皓母何恒左右之。又太史言。於运历。后不可易。皓信巫觋。故得不废。常供养升平宫。牧见遣居苍梧郡。虽爵位不夺。其实裔也。遂道路忧死。长秋官僚。备员而已。受朝贺表疏如故。而皓内诸宠姬。佩皇后玺绂者多矣。\\
+\hspace*{2em}天纪四年。随皓迁于洛阳。\\
+\hspace*{2em}评曰：易称﹁正家而天下定﹂。诗云：﹁刑于寡妻。至于兄弟。以御于家邦。﹂\\
+\hspace*{2em}诚哉。是言也！远观齐桓。近察孙权。皆有识士之明。杰人之志。而嫡庶不分。闺庭错乱。遗笑古今。殃流后嗣。由是论之。惟以道义为心。平一为主者。然后克免斯累邪！\par
+\end{document}
